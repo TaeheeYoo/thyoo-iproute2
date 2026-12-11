@@ -2078,6 +2078,7 @@ enum {
 enum {
 	IFLA_KNOD_UNSPEC,
 	IFLA_KNOD_ID,		/* u32: the GPU's knod id */
+	IFLA_KNOD_PEER,		/* no NIC: the pair's other end, an ifinfomsg */
 	__IFLA_KNOD_MAX,
 };
 

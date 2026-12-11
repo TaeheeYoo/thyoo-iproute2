@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* iplink_knod.c	knod device support: a NIC run by a GPU
+/* iplink_knod.c	knod device support: a NIC run by a GPU, or a pair of
+ *		devices with the GPU between them
  *
  * Authors:	Taehee Yoo <ap420073@gmail.com>
  */
@@ -16,9 +17,49 @@ static void print_explain(struct link_util *lu, FILE *f)
 {
 	fprintf(f,
 		"Usage: ... link DEV %s id ID\n"
+		"       ... %s id ID peer [ name NAME ] [ <options> ]\n"
 		"\n"
-		"ID: the GPU's knod id\n",
-		lu->id);
+		"ID: the GPU's knod id\n"
+		"peer: no NIC, a pair: what one end sends goes through the GPU to the other\n",
+		lu->id, lu->id);
+}
+
+/* The rest of the line is the peer's, as veth takes it. */
+static int knod_parse_peer(int argc, char **argv, struct nlmsghdr *n)
+{
+	unsigned int ifi_flags, ifi_change, ifi_index;
+	struct ifinfomsg *ifm, *peer_ifm;
+	struct rtattr *data;
+	char *type = NULL;
+	int err;
+
+	ifm = NLMSG_DATA(n);
+	ifi_flags = ifm->ifi_flags;
+	ifi_change = ifm->ifi_change;
+	ifi_index = ifm->ifi_index;
+	ifm->ifi_flags = 0;
+	ifm->ifi_change = 0;
+	ifm->ifi_index = 0;
+
+	data = addattr_nest(n, 1024, IFLA_KNOD_PEER);
+	n->nlmsg_len += sizeof(struct ifinfomsg);
+
+	err = iplink_parse(argc - 1, argv + 1, (struct iplink_req *)n, &type);
+	if (err < 0)
+		return err;
+	if (type)
+		duparg("type", argv[err]);
+
+	peer_ifm = RTA_DATA(data);
+	peer_ifm->ifi_index = ifm->ifi_index;
+	peer_ifm->ifi_flags = ifm->ifi_flags;
+	peer_ifm->ifi_change = ifm->ifi_change;
+	ifm->ifi_flags = ifi_flags;
+	ifm->ifi_change = ifi_change;
+	ifm->ifi_index = ifi_index;
+
+	addattr_nest_end(n, data);
+	return 0;
 }
 
 static int knod_parse_opt(struct link_util *lu, int argc, char **argv,
@@ -32,6 +73,8 @@ static int knod_parse_opt(struct link_util *lu, int argc, char **argv,
 			if (get_u32(&id, *argv, 0))
 				invarg("invalid id", *argv);
 			addattr32(n, 1024, IFLA_KNOD_ID, id);
+		} else if (strcmp(*argv, "peer") == 0) {
+			return knod_parse_peer(argc, argv, n);
 		} else if (strcmp(*argv, "help") == 0) {
 			print_explain(lu, stderr);
 			return -1;
