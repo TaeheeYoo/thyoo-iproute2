@@ -15,16 +15,18 @@
 static void print_explain(struct link_util *lu, FILE *f)
 {
 	fprintf(f,
-		"Usage: ... link DEV %s id ID\n"
+		"Usage: ... link DEV %s id ID [ cus CUS ]\n"
 		"\n"
-		"ID: the GPU's knod id\n",
+		"ID: the GPU's knod id\n"
+		"CUS: the GPU's CUs the link runs on, of those no other link has;\n"
+		"     all of them if not given\n",
 		lu->id);
 }
 
 static int knod_parse_opt(struct link_util *lu, int argc, char **argv,
 			  struct nlmsghdr *n)
 {
-	__u32 id;
+	__u32 id, cus;
 
 	while (argc > 0) {
 		if (strcmp(*argv, "id") == 0) {
@@ -32,6 +34,11 @@ static int knod_parse_opt(struct link_util *lu, int argc, char **argv,
 			if (get_u32(&id, *argv, 0))
 				invarg("invalid id", *argv);
 			addattr32(n, 1024, IFLA_KNOD_ID, id);
+		} else if (strcmp(*argv, "cus") == 0) {
+			NEXT_ARG();
+			if (get_u32(&cus, *argv, 0) || !cus)
+				invarg("invalid cus", *argv);
+			addattr32(n, 1024, IFLA_KNOD_CUS, cus);
 		} else if (strcmp(*argv, "help") == 0) {
 			print_explain(lu, stderr);
 			return -1;
@@ -54,6 +61,9 @@ static void knod_print_opt(struct link_util *lu, FILE *f, struct rtattr *tb[])
 	if (tb[IFLA_KNOD_ID])
 		print_uint(PRINT_ANY, "id", "id %u ",
 			   rta_getattr_u32(tb[IFLA_KNOD_ID]));
+	if (tb[IFLA_KNOD_CUS])
+		print_uint(PRINT_ANY, "cus", "cus %u ",
+			   rta_getattr_u32(tb[IFLA_KNOD_CUS]));
 }
 
 static void knod_print_help(struct link_util *lu, int argc, char **argv,
